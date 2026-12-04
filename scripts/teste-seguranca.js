@@ -207,12 +207,41 @@ const parar = p => new Promise(r => { p.once('exit', r); p.kill(); });
   ok('Visualizador vê o histórico de qualquer posto', hv.status === 200, hv.status + ' ' + hv.txt.slice(0, 80));
   ok('Visualizador não vê as contas nem a auditoria', (await pedido('GET', '/api/contas', undefined, V)).status === 403 && (await pedido('GET', '/api/auditoria', undefined, V)).status === 403);
 
+  /* 8-B. editar e eliminar contas (6.1) */
+  titulo('Editar e eliminar contas');
+  ok('Só o admin edita contas', (await pedido('POST', '/api/contas/ver@pumangol.co.ao/editar', { utilizador: 'ver@pumangol.co.ao', nome: 'X', perfil: 'admin' }, Gn)).status === 403);
+  ok('Só o admin elimina contas', (await pedido('DELETE', '/api/contas/ver@pumangol.co.ao', undefined, V)).status === 403);
+  ok('Editar para um email que já existe é recusado', (await pedido('POST', '/api/contas/ver@pumangol.co.ao/editar', { utilizador: 'pa.talatona@pumangol.co.ao', nome: 'X', perfil: 'visualizador' }, A)).status === 409);
+  ok('Editar com email inválido é recusado', (await pedido('POST', '/api/contas/ver@pumangol.co.ao/editar', { utilizador: 'sem-arroba', nome: 'X', perfil: 'visualizador' }, A)).status === 400);
+  ok('Editar com nome com código HTML é recusado', (await pedido('POST', '/api/contas/ver@pumangol.co.ao/editar', { utilizador: 'ver@pumangol.co.ao', nome: '<b>x</b>', perfil: 'visualizador' }, A)).status === 400);
+  ok('O admin não altera o seu próprio perfil pela edição', (await pedido('POST', '/api/contas/admin1/editar', { utilizador: 'admin1', nome: 'Admin', perfil: 'gestor' }, A)).status === 400);
+  const ed = await pedido('POST', '/api/contas/ver@pumangol.co.ao/editar', { utilizador: 'ver.novo@pumangol.co.ao', nome: 'Ver Editado', perfil: 'gestor' }, A);
+  ok('Edição completa (email, nome e perfil) é aceite', ed.status === 200 && (await pedido('GET', '/api/contas', undefined, A)).j.some(c => c.utilizador === 'ver.novo@pumangol.co.ao' && c.nome === 'Ver Editado' && c.perfil === 'gestor'));
+  ok('Depois de mudar o perfil, a sessão antiga dessa conta termina', await nivel(V) === 'cliente');
+  ok('A senha mantém-se depois da edição (entra com o email novo e a senha antiga)', await nivel(await entrar('ver.novo@pumangol.co.ao')) === 'gestor');
+  ok('O admin não se elimina a si próprio', (await pedido('DELETE', '/api/contas/admin1', undefined, A)).status === 400);
+  const Vn = await entrar('ver.novo@pumangol.co.ao');
+  const el = await pedido('DELETE', '/api/contas/ver.novo@pumangol.co.ao', undefined, A);
+  ok('Eliminar uma conta é aceite e a conta desaparece', el.status === 200 && !(await pedido('GET', '/api/contas', undefined, A)).j.some(c => c.utilizador === 'ver.novo@pumangol.co.ao'));
+  ok('A sessão de uma conta eliminada termina de imediato', await nivel(Vn) === 'cliente');
+  ok('Eliminar uma conta inexistente devolve 404', (await pedido('DELETE', '/api/contas/nao.existe@pumangol.co.ao', undefined, A)).status === 404);
+
+  /* 8-C. criar posto (6.2) */
+  titulo('Criar posto novo');
+  const np = { id: '700', nome: 'Novo Teste', provincia: 'Luanda', municipio: 'Belas', lat: -8.99, lng: 13.27 };
+  ok('Só o admin cria postos', (await pedido('POST', '/api/postos', np, Gn)).status === 403 && (await pedido('POST', '/api/postos', np)).status === 401);
+  ok('Posto com código já existente é recusado', (await pedido('POST', '/api/postos', { ...np, id: '9' }, A)).status === 409);
+  ok('Posto sem coordenadas ou fora de Angola é recusado', (await pedido('POST', '/api/postos', { ...np, lat: null }, A)).status === 400 && (await pedido('POST', '/api/postos', { ...np, lat: 40 }, A)).status === 400);
+  ok('Posto com código HTML no nome é recusado', (await pedido('POST', '/api/postos', { ...np, nome: '<img src=x>' }, A)).status === 400);
+  ok('Posto com código inválido é recusado', (await pedido('POST', '/api/postos', { ...np, id: "7'; DROP" }, A)).status === 400);
+  ok('Posto válido é criado pelo admin', (await pedido('POST', '/api/postos', np, A)).status === 200);
+
   /* 9. auditoria (lida pela própria API, como o admin a vê) */
   titulo('Registo de auditoria');
   await pedido('POST', '/api/entrar', { utilizador: 'gestor1', senha: 'senha-errada-de-teste' });
   const aud = (await pedido('GET', '/api/auditoria?limite=500', undefined, A)).j || [];
   const acc = new Set(aud.map(x => x.accao));
-  for (const a of ['entrada', 'entrada_falhada', 'saida', 'codigo_gerado', 'primeiro_acesso', 'conta_desactivada', 'senha_propria_alterada', 'contas_importadas'])
+  for (const a of ['entrada', 'entrada_falhada', 'saida', 'codigo_gerado', 'primeiro_acesso', 'conta_desactivada', 'senha_propria_alterada', 'contas_importadas', 'conta_editada', 'conta_eliminada', 'posto_criado'])
     ok(`Fica registado: ${a}`, acc.has(a));
   ok('O registo de auditoria não contém senhas', aud.length > 0 && !JSON.stringify(aud).match(/SenhaTeste2026|NovaSenhaAlvo2026|SenhaGestorNova26|SenhaPostoNova26|senha-errada-de-teste/));
   ok('O registo de auditoria indica o endereço IP de cada acção', aud.every(x => x.ip));

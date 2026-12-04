@@ -214,6 +214,27 @@ module.exports = {
   existeUtilizador(u) { return !!db.prepare('SELECT 1 FROM utilizadores WHERE utilizador = ?').get(String(u)); },
   mudarSenha(u, hash) { return db.prepare('UPDATE utilizadores SET senha_hash = ? WHERE utilizador = ?').run(hash, String(u)).changes > 0; },
   estadoConta(u, activo) { return db.prepare('UPDATE utilizadores SET activo = ? WHERE utilizador = ?').run(activo ? 1 : 0, String(u)).changes > 0; },
+  /* edição completa de uma conta pelo admin: a senha, o id e a data de criação nunca mudam */
+  editarConta(id, { utilizador, nome, perfil, posto }) {
+    return db.prepare('UPDATE utilizadores SET utilizador = ?, nome = ?, perfil = ?, posto_id = ? WHERE id = ?')
+      .run(utilizador, nome, perfil, posto ?? null, Number(id)).changes > 0;
+  },
+  /* novo posto: se a tabela ainda estiver vazia (a usar a lista incluída), copia primeiro a lista incluída,
+     para a rede não ficar reduzida ao posto novo. Tudo numa transacção. */
+  criarPosto(novo, incluidos, por) {
+    const n = db.prepare('SELECT COUNT(*) AS n FROM postos').get().n;
+    if (db.prepare('SELECT 1 FROM postos WHERE id = ?').get(String(novo.id))) return false;
+    const ins = db.prepare('INSERT INTO postos (id, posto, prod, dados, actualizado_em, actualizado_por) VALUES (?, NULL, NULL, ?, ?, ?)');
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const agora = Date.now();
+      if (!n) for (const p of incluidos) ins.run(String(p.id), JSON.stringify(p), agora, por ?? null);
+      ins.run(String(novo.id), JSON.stringify(novo), agora, por ?? null);
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+    return true;
+  },
+  apagarConta(id) { return db.prepare('DELETE FROM utilizadores WHERE id = ?').run(Number(id)).changes > 0; },
   desactivarUtilizador(utilizador) {
     return db.prepare('UPDATE utilizadores SET activo = 0 WHERE utilizador = ?').run(utilizador).changes;
   },

@@ -1,4 +1,4 @@
-# Combustível por Perto · Pumangol — versão 6.0
+# Combustível por Perto · Pumangol — versão 6.3
 
 Portal onde os clientes vêem em que postos Pumangol há gasolina e gasóleo. Endereço de produção: **https://combustivel.por.perto.pumangol.co.ao**. A instalação no servidor está descrita em **INSTALAR-SERVIDOR.md**.
 
@@ -11,6 +11,12 @@ Portal onde os clientes vêem em que postos Pumangol há gasolina e gasóleo. En
 - A dica do **localizador do VIA**, logo abaixo da escolha do combustível, e no fim da página o **QR Code**.
 - No fim da página, por cima do QR Code e em letra pequena, uma **nota** a salvaguardar a Pumangol: a informação é actualizada periodicamente e a disponibilidade deve ser confirmada no momento do abastecimento.
 - Loja de Conveniência e outros serviços sempre disponíveis.
+
+## Novidades das versões 6.1 a 6.3
+
+- **Estado da Rede:** filtro por província e pelo nome do posto, e botões para segmentar (Sem gasolina, Sem gasóleo, Sem os dois produtos, Não confirmaram manualmente); quadro geral com data e hora, responsável e tipo de actualização (Manual, Reconfirmação automática, Estado inicial).
+- **Gestão:** criar posto novo; pesquisar contas, agrupadas por tipo; editar e eliminar contas. O código de acesso abre por baixo da conta indicada.
+- **Cliente:** vê só o estado de cada combustível, sem data nem hora de confirmação e sem mensagens de renovação; a mensagem de atendimento passa a dizer «sem disponibilidade de gasolina confirmada».
 
 ## Perfis e acesso
 
@@ -61,8 +67,8 @@ Precisa do **Node.js 22.13 ou superior** (versão LTS em nodejs.org).
 | `Criar conta de administrador.bat` | (emergência) primeira conta de admin, se não usar a importação |
 | `Ligar portal.bat` | liga o portal |
 | `Verificar.bat` | confirma a configuração, as contas e a integridade dos dados |
-| `Teste de integridade.bat` | teste automático da gravação das confirmações (62 verificações, com dados temporários) |
-| `Teste de seguranca.bat` | teste de segurança automático (115 verificações, com dados temporários) |
+| `Teste de integridade.bat` | teste automático da gravação das confirmações (67 verificações, com dados temporários) |
+| `Teste de seguranca.bat` | teste de segurança automático (137 verificações, com dados temporários) |
 | `Copia de seguranca.bat` | cópia dos dados para a pasta `copias` |
 | `dados/` | contas e confirmações: **não apague** |
 

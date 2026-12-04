@@ -8,15 +8,17 @@ function daPagina() {
   const html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
   const m = /const POSTOS_REDE = (\[[\s\S]*?\n\]);/.exec(html);
   if (!m) throw new Error('Lista de postos não encontrada em public/index.html');
-  return JSON.parse(m[1]).map(p => ({ id: String(p.id), nome: String(p.nome) }));
+  return JSON.parse(m[1]);
 }
-const INCLUIDOS = daPagina();
+const COMPLETOS = daPagina();                                              /* registos completos da lista incluída */
+const INCLUIDOS = COMPLETOS.map(p => ({ id: String(p.id), nome: String(p.nome) }));
 const lista = armazem => {
   const t = armazem.listar('postos');
   return t.length ? t.map(r => ({ id: String(r.dados.id), nome: String(r.dados.nome || '') })) : INCLUIDOS;
 };
 module.exports = {
   lista,
+  incluidos: () => COMPLETOS.map(p => ({ ...p })),
   /* códigos válidos neste momento */
   validos(armazem) { return new Set(lista(armazem).map(p => p.id)); },
 };
