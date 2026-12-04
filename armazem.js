@@ -326,6 +326,28 @@ module.exports = {
   async existeUtilizador(u) { await garantir(); return !!(await base.um('SELECT 1 AS x FROM utilizadores WHERE utilizador = ?', [String(u)])); },
   async mudarSenha(u, hash) { await garantir(); return (await base.correr('UPDATE utilizadores SET senha_hash = ? WHERE utilizador = ?', [hash, String(u)])).changes > 0; },
   async estadoConta(u, activo) { await garantir(); return (await base.correr('UPDATE utilizadores SET activo = ? WHERE utilizador = ?', [activo ? 1 : 0, String(u)])).changes > 0; },
+  /* edição completa de uma conta pelo admin: a senha, o id e a data de criação nunca mudam */
+  async editarConta(id, { utilizador, nome, perfil, posto }) {
+    await garantir();
+    return (await base.correr('UPDATE utilizadores SET utilizador = ?, nome = ?, perfil = ?, posto_id = ? WHERE id = ?',
+      [utilizador, nome, perfil, posto ?? null, Number(id)])).changes > 0;
+  },
+  /* novo posto: se a tabela ainda estiver vazia (a usar a lista incluída), copia primeiro a lista incluída,
+     para a rede não ficar reduzida ao posto novo. Tudo numa transacção. Devolve false se o código já existir. */
+  async criarPosto(novo, incluidos, por) {
+    await garantir();
+    const n = Number((await base.um('SELECT COUNT(*) AS n FROM postos')).n);
+    if (await base.um('SELECT 1 AS x FROM postos WHERE id = ?', [String(novo.id)])) return false;
+    const INS = 'INSERT INTO postos (id, posto, prod, dados, actualizado_em, actualizado_por) VALUES (?, NULL, NULL, ?, ?, ?)';
+    const agora = Date.now(), lista = [];
+    /* a cópia da lista incluída nunca substitui um posto gravado entretanto por outro pedido */
+    if (!n) for (const p of incluidos) lista.push([INS + ' ON CONFLICT(id) DO NOTHING', [String(p.id), JSON.stringify(p), agora, por ?? null]]);
+    lista.push([INS, [String(novo.id), JSON.stringify(novo), agora, por ?? null]]);
+    try { await base.lote(lista); }
+    catch (e) { if (/UNIQUE constraint/i.test(e.message)) return false; throw e; }   /* o mesmo código criado ao mesmo tempo noutro pedido */
+    return true;
+  },
+  async apagarConta(id) { await garantir(); return (await base.correr('DELETE FROM utilizadores WHERE id = ?', [Number(id)])).changes > 0; },
   async desactivarUtilizador(utilizador) { await garantir(); return (await base.correr('UPDATE utilizadores SET activo = 0 WHERE utilizador = ?', [utilizador])).changes; },
   async contas() {
     await garantir();

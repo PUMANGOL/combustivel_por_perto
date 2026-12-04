@@ -147,6 +147,18 @@ function lerDB() {
   ok('Histórico: a confirmação da rede toda pelo admin também fica registada', hga.length >= 1 && hga[0].utilizador === 'Admin');
   ok('Histórico: o estado inicial não conta como confirmação', (await pedido('GET', '/api/historico?posto=12&prod=GO', undefined, A)).j.every(y => y.utilizador !== 'Estado inicial do portal'));
 
+  /* --- criar um posto novo (6.2): a rede cresce, nada se perde --- */
+  const antesNovo = lerDB();
+  x = await pedido('POST', '/api/postos', { id: '500', nome: 'Posto Teste Novo', provincia: 'Luanda', municipio: 'Belas', morada: 'Rua A', lat: -8.99, lng: 13.27 }, A);
+  await new Promise(z => setTimeout(z, 300));
+  const depoisNovo = lerDB();
+  ok('Criar posto novo: aceite pelo admin', x.status === 200 && x.j.posto.nome === 'POSTO TESTE NOVO');
+  ok('Criar posto novo: a rede passa a ter 84 postos e o novo começa no estado inicial', depoisNovo.conf.length === antesNovo.conf.length + 2 && doc(depoisNovo.conf, 'c-500-GA')?.inicial === true);
+  ok('Criar posto novo: as confirmações dos outros postos ficam exactamente iguais',
+    JSON.stringify(antesNovo.conf.filter(y => !y.id.startsWith('c-500-'))) === JSON.stringify(depoisNovo.conf.filter(y => !y.id.startsWith('c-500-'))));
+  ok('Criar posto novo: o posto pode ser confirmado logo', (await confirmar(G, { posto: 500, momento: 'Início de turno', responsavel: 'X', itens: [{ prod: 'GA', estado: 'venda' }] })).status === 200);
+  ok('Criar posto novo: integridade da base sem problemas', lerDB().integ.ok, lerDB().integ.problemas.join(' | '));
+
   /* --- muitas confirmações em simultâneo --- */
   const envios = [];
   for (let i = 0; i < 60; i++) {

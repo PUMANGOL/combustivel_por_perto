@@ -1,4 +1,4 @@
-/* Combustível por Perto (Pumangol) — servidor, versão 6.0: independente de outras bases de dados.
+/* Combustível por Perto (Pumangol) — servidor, versão 6.2: independente de outras bases de dados.
    As confirmações dos postos ficam na base de dados do portal; cada nova confirmação substitui a anterior.
    Serve o portal (public/), guarda os dados (ficheiro SQLite ou Turso, ver armazem.js) e envia as
    alterações em tempo real (SSE) a todos os ecrãs abertos.
@@ -174,13 +174,14 @@ const texto = (v, max) => v == null || (typeof v === 'string' && v.length <= max
 function dadosInvalidos(col, id, o) {
   if (!o || typeof o !== 'object' || Array.isArray(o)) return 'Dados inválidos.';
   if (col === 'postos') {
-    const permitidos = ['id', 'nome', 'municipio', 'provincia', 'morada', 'lat', 'lng', 'codigoVia', 'validado', 'codigoSiteMaster', 'nomeSiteMaster', 'moso', 'comuna'];
+    const permitidos = ['id', 'nome', 'municipio', 'provincia', 'morada', 'lat', 'lng', 'codigoVia', 'validado', 'codigoSiteMaster', 'nomeSiteMaster', 'moso', 'comuna', 'validadoPor', 'validadoEm'];
     if (Object.keys(o).some(k => !permitidos.includes(k))) return 'Campo desconhecido no posto.';
     if (String(o.id) !== id || !/^[A-Za-z0-9_-]{1,20}$/.test(id)) return 'Código do posto inválido.';
     if (!texto(o.nome, 80) || !o.nome || !texto(o.nomeSiteMaster, 120) || (o.codigoSiteMaster != null && !texto(String(o.codigoSiteMaster), 40)) || !texto(o.municipio, 80) || !texto(o.provincia, 80) || !texto(o.morada, 200) || !texto(o.moso, 20) || !texto(o.comuna, 80)) return 'Texto inválido no posto (sem < nem >; tamanho limitado).';
     for (const [k, a, b] of [['lat', -19, -4], ['lng', 11, 25]]) if (o[k] != null && !(typeof o[k] === 'number' && o[k] >= a && o[k] <= b)) return 'Coordenadas fora de Angola.';
     if (o.codigoVia != null && !texto(String(o.codigoVia), 40)) return 'Código VIA inválido.';
     if (o.validado != null && typeof o.validado !== 'boolean') return 'Campo «validado» inválido.';
+    if (!texto(o.validadoPor, 80) || (o.validadoEm != null && !Number.isFinite(o.validadoEm))) return 'Validação inválida.';
     return null;
   }
   if (col === 'config') {
@@ -260,6 +261,38 @@ app.post('/api/contas/:u/estado', soPortal, exige('admin'), async (req, res) => 
   await armazem.auditar(activo ? 'conta_reactivada' : 'conta_desactivada', { conta: req.u.id, utilizador: req.u.utilizador, detalhe: { alvo: req.params.u }, ip: req.ip });
   res.json({ ok: true });
 });
+/* editar uma conta por completo (email, nome, perfil, posto): só o admin; a senha e o id mantêm-se */
+app.post('/api/contas/:u/editar', soPortal, exige('admin'), async (req, res) => {
+  const c = await armazem.porNome(req.params.u);
+  if (!c) return res.status(404).json({ erro: 'Conta não encontrada.' });
+  const { utilizador, nome, perfil, posto } = req.body || {};
+  const email = typeof utilizador === 'string' ? utilizador.trim().toLowerCase() : '';
+  const proprio = c.id === req.u.id;
+  if (email !== c.utilizador.toLowerCase() && (!contas.EMAIL_OK.test(email) || email.length > 120)) return res.status(400).json({ erro: 'Indique um email válido.' });
+  if (email !== c.utilizador.toLowerCase() && await armazem.existeUtilizador(email)) return res.status(409).json({ erro: `Já existe outra conta «${email}».` });
+  if (!nomeValido(nome)) return res.status(400).json({ erro: 'Indique o nome a mostrar (até 80 caracteres, sem < nem >).' });
+  if (!PERFIS.includes(perfil)) return res.status(400).json({ erro: 'Perfil inválido.' });
+  if (perfil === 'posto' && !(await postos.validos(armazem)).has(String(posto ?? ''))) return res.status(400).json({ erro: 'Escolha o posto desta conta.' });
+  if (proprio && perfil !== c.perfil) return res.status(400).json({ erro: 'Não pode alterar o seu próprio perfil.' });
+  if (c.perfil === 'admin' && perfil !== 'admin' && await adminsActivos() <= 1)
+    return res.status(400).json({ erro: 'Tem de existir pelo menos uma conta de admin activa.' });
+  const novo = { utilizador: email === c.utilizador.toLowerCase() ? c.utilizador : email, nome: nome.trim(), perfil, posto: perfil === 'posto' ? String(posto) : null };
+  await armazem.editarConta(c.id, novo);
+  await armazem.auditar('conta_editada', { conta: req.u.id, utilizador: req.u.utilizador, ip: req.ip,
+    detalhe: { alvo: c.utilizador, de: { email: c.utilizador, nome: c.nome, perfil: c.perfil, posto: c.posto_id }, para: { email: novo.utilizador, nome: novo.nome, perfil, posto: novo.posto } } });
+  res.json({ ok: true, utilizador: novo.utilizador });
+});
+/* eliminar uma conta: só o admin; nunca a própria, nunca o último admin activo */
+app.delete('/api/contas/:u', soPortal, exige('admin'), async (req, res) => {
+  const c = await armazem.porNome(req.params.u);
+  if (!c) return res.status(404).json({ erro: 'Conta não encontrada.' });
+  if (c.id === req.u.id) return res.status(400).json({ erro: 'Não pode eliminar a sua própria conta.' });
+  if (c.perfil === 'admin' && c.activo && await adminsActivos() <= 1)
+    return res.status(400).json({ erro: 'Tem de existir pelo menos uma conta de admin activa.' });
+  await armazem.apagarConta(c.id);
+  await armazem.auditar('conta_eliminada', { conta: req.u.id, utilizador: req.u.utilizador, ip: req.ip, detalhe: { alvo: c.utilizador, perfil: c.perfil, posto: c.posto_id } });
+  res.json({ ok: true });
+});
 /* alterar o perfil de uma conta: só o admin, e nunca o seu próprio */
 app.post('/api/contas/:u/perfil', soPortal, exige('admin'), async (req, res) => {
   const { perfil, posto } = req.body || {};
@@ -327,12 +360,42 @@ app.get('/api/historico', exige('posto'), async (req, res) => {
   res.set('Cache-Control', 'no-store').json(await armazem.historico(pid, prod));
 });
 /* lista de postos e confirmações sempre alinhadas: postos novos começam «Disponível», postos retirados saem */
-async function sincronizarPostos() {
+async function sincronizarPostos({ limpar = true } = {}) {
   const ids = [...await postos.validos(armazem)];
-  const novos = await armazem.semear(ids), retirados = await armazem.limparOrfaos(ids);
+  const novos = await armazem.semear(ids), retirados = limpar ? await armazem.limparOrfaos(ids) : 0;
   if (novos || retirados) await avisar('confirmacoes', 'registos');
   return { novos, retirados };
 }
+/* depois de gravar ou apagar um posto pela colecção «postos»: a página grava uma lista posto a posto (validar um posto
+   quando a tabela ainda está vazia, substituir a lista). Os postos novos começam logo «Disponível», mas as confirmações
+   dos postos que saíram só são retiradas 5 segundos depois da última alteração: a meio da gravação, os postos que ainda
+   faltam gravar pareceriam retirados e perderiam as confirmações e o histórico.
+   Na Vercel a instância pode parar antes desses 5 segundos: a limpeza faz-se então na preparação seguinte do portal. */
+let sincTimer = null;
+async function sincronizarPostosDepois() {
+  clearTimeout(sincTimer);
+  sincTimer = setTimeout(() => sincronizarPostos().catch(e => console.error('postos:', e.message)), 5000);
+  await sincronizarPostos({ limpar: false });
+}
+/* criar um posto novo (admin): fica logo na consulta, no mapa, no Estado da Rede e na lista de contas */
+app.post('/api/postos', soPortal, exige('admin'), async (req, res) => {
+  const b = req.body || {};
+  const id = String(b.id ?? '').trim();
+  if (!/^[A-Za-z0-9_-]{1,20}$/.test(id)) return res.status(400).json({ erro: 'Código do posto inválido (letras, números, - ou _; até 20 caracteres).' });
+  if ((await postos.validos(armazem)).has(id)) return res.status(409).json({ erro: `Já existe um posto com o código ${id}.` });
+  const novo = { id: /^\d+$/.test(id) ? Number(id) : id, nome: String(b.nome || '').trim().toUpperCase(), municipio: String(b.municipio || '').trim(),
+    provincia: String(b.provincia || '').trim(), morada: String(b.morada || '').trim(), lat: Number(b.lat), lng: Number(b.lng),
+    codigoVia: b.codigoVia ? String(b.codigoVia).trim() : null, validado: true, codigoSiteMaster: id };
+  if (!novo.nome || !novo.municipio || !novo.provincia) return res.status(400).json({ erro: 'Indique o nome, a província e o município do posto.' });
+  if (!Number.isFinite(novo.lat) || !Number.isFinite(novo.lng)) return res.status(400).json({ erro: 'Indique a latitude e a longitude do posto.' });
+  const inval = dadosInvalidos('postos', id, novo);
+  if (inval) return res.status(400).json({ erro: inval });
+  if (!(await armazem.criarPosto(novo, postos.incluidos(), req.u.id))) return res.status(409).json({ erro: `Já existe um posto com o código ${id}.` });
+  await sincronizarPostos();                                 /* o posto novo começa no estado inicial (Disponível) */
+  await armazem.auditar('posto_criado', { conta: req.u.id, utilizador: req.u.utilizador, ip: req.ip, detalhe: { id, nome: novo.nome, provincia: novo.provincia, municipio: novo.municipio } });
+  await avisar('postos');
+  res.json({ ok: true, posto: novo });
+});
 /* admin: o mesmo estado em toda a rede, numa só operação (tudo ou nada) */
 app.post('/api/confirmar-rede', soPortal, exige('admin'), async (req, res) => {
   const { momento, itens } = req.body || {};
@@ -396,7 +459,7 @@ app.put('/api/c/:col/:id', soPortal, async (req, res) => {
   await armazem.gravar(c.tabela, id, obj, req.u.id);
   await armazem.auditar('dados_alterados', { conta: req.u.id, utilizador: req.u.utilizador, detalhe: { colecao: req.params.col, id }, ip: req.ip });
   await avisar(req.params.col);
-  if (c.tabela === 'postos') await sincronizarPostos();
+  if (c.tabela === 'postos') await sincronizarPostosDepois();
   res.json({ ok: true });
 });
 
@@ -406,7 +469,7 @@ app.delete('/api/c/:col/:id', soPortal, exige('admin'), async (req, res) => {
   if (!ID_OK.test(id)) return res.status(400).json({ erro: 'Identificador inválido.' });
   await armazem.apagar(c.tabela, id);
   await armazem.auditar('dados_apagados', { conta: req.u.id, utilizador: req.u.utilizador, detalhe: { colecao: req.params.col, id }, ip: req.ip });
-  if (c.tabela === 'postos') await sincronizarPostos();
+  if (c.tabela === 'postos') await sincronizarPostosDepois();
   await avisar(req.params.col);
   res.json({ ok: true });
 });

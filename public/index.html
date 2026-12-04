@@ -154,6 +154,23 @@ details[open] > summary{margin-bottom:10px}
 .placa b{font-size:18px;color:var(--brand)}
 .placa span{font-size:13px}
 body[data-perfil="cliente"] main{padding-bottom:24px}
+.btn.perigo{color:var(--bad);border-color:var(--bad)}
+.grupo-contas{margin-top:8px} .grupo-contas>summary{cursor:pointer;padding:8px 0;font-size:15px}
+.seg-er{display:flex;flex-wrap:wrap;gap:6px} .seg-er .btn{min-height:38px}
+.kpi.clic{cursor:pointer} .kpi.clic.sel{outline:3px solid var(--brand-2);outline-offset:1px}
+@media (max-width:640px){
+  #quadro-geral,#quadro-geral tbody,#quadro-geral tr,#quadro-geral td{display:block;width:auto}
+  #quadro-geral thead{display:none}
+  #quadro-geral tr{padding:6px 12px 8px}
+  #quadro-geral tr[data-primeira]{border-top:2px solid var(--rule);padding-top:10px}
+  #quadro-geral td{border:0;padding:2px 0}
+  #quadro-geral td[rowspan] a{font-weight:800;font-size:15.5px}
+  #quadro-geral td.qg-prod{font-weight:700;margin-top:4px}
+  #quadro-geral td[data-l]{font-size:13.5px}
+  #quadro-geral td[data-l]::before{content:attr(data-l) ": ";color:var(--muted)}
+}
+.tipo-act{font-size:12.5px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.tipo-act.manual{background:var(--ok-bg);color:var(--ok)} .tipo-act.auto{background:var(--surface-2);color:var(--muted)} .tipo-act.ini{background:var(--wait-bg);color:var(--wait)}
 .btn-link{background:none;border:0;padding:8px 0 0;color:var(--brand-2);font:inherit;font-size:14px;font-weight:700;text-decoration:underline;cursor:pointer}
 .codigo-box{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border:2px solid var(--brand);border-radius:var(--r);background:var(--tint)}
 .codigo-box code{font-size:22px;font-weight:800;letter-spacing:.08em}
@@ -227,7 +244,7 @@ dialog.entrar .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:8px
 
 <header class="top"><div class="wrap">
   <svg class="logo" viewBox="0 0 154.48 56.42" role="img" aria-label="VIA"><path fill="currentColor" d="m105.65,56.42c-8.26,0-15.29-3.11-19.82-8.76-1.36-1.7-2.44-3.57-3.23-5.59v13.89h-12.68V5.32c-7.82,16.48-14.24,29.91-15.51,32.54-5.85,12.14-14.47,18.56-24.9,18.56-2.79,0-6.86-.56-10.4-3.24-4.36-3.3-6.58-8.84-6.6-16.47,0-.1,0-21.39,0-23.74H0V.46h25.28v34.93c0,5.98,1.76,8.53,5.89,8.53,3.16,0,7.71-1.630,11.43-9.39.21-.43,16-33.61,16.16-33.94l.06-.12h23.78v24.34C87.6,9.91,102.77,0,120.83,0c12.64,0,21.14,7.32,21.14,18.21v25.23h12.51v12.51h-23.99v-9.01c-7.11,5.94-16.36,9.47-24.84,9.47Zm12.76-44.74c-6.23,0-11.91,1.87-16.42,5.42-4.04,3.18-6.83,7.46-7.86,12.04-.9,4.02-.13,7.81,2.16,10.68,2.43,3.03,6.280,4.7,10.85,4.7,9.3,0,22.75-8.21,22.75-23.07,0-8.51-7.2-9.78-11.49-9.78Z"/></svg>
-  <div class="mark"><b>Combustível por Perto</b><span>Rede Pumangol · v6.0</span></div>
+  <div class="mark"><b>Combustível por Perto</b><span>Rede Pumangol · v6.3</span></div>
   <div class="clock" aria-label="Hora de Luanda"><b id="relogio">--:--</b>Hora de Luanda</div>
   <div class="acesso" id="acesso"><button class="btn sm" type="button" id="btn-entrar">Entrar</button></div>
 </div></header>
@@ -678,8 +695,9 @@ const estado = (id,prod) => {
 };
 /* vista do cliente: «Indisponível» e «Por confirmar» aparecem ambos como «Disponibilidade por confirmar» (laranja) */
 const estadoCli = (id,prod) => { const e = estado(id,prod);
-  if(e.inicial) return {...e, semLinha:true, conf:null, ultima:null, renovada:null, motivo:''};
-  return e.estado==='disponivel' ? e : {...e, estado:'pub', conf:null, ultima:null, renovada:null, atraso:false, divergencia:null, motivo:'O posto ainda não confirmou a disponibilidade deste combustível.'}; };
+  /* o cliente vê só o estado: nem data e hora de confirmação, nem renovações automáticas */
+  if(e.estado==='disponivel') return {...e, semLinha:true, conf:null, ultima:null, renovada:null, motivo:''};
+  return {...e, estado:'pub', semLinha:true, conf:null, ultima:null, renovada:null, atraso:false, divergencia:null, motivo:'O posto ainda não confirmou a disponibilidade deste combustível.'}; };
 function alternativas(origem, prod, maxKm=20, n=3){
   return S.postos.filter(p=>p.id!==origem.id).map(p=>({p, d:km(origem,p), e:estado(p.id,prod)}))
     .filter(x=>x.d!=null && x.e.estado==='disponivel' && x.d<=maxKm).sort((a,b)=>a.d-b.d).slice(0,n);
@@ -914,11 +932,11 @@ const Q = {falta:null, alargar:false};
 function mensagemCliente(p, prod){
   const alts = alternativas(p, prod, 20, 3);
   const comb = PROD[prod].min;
-  if(!alts.length) return `Neste momento, estamos sem ${comb} neste posto. Ainda não temos confirmação de disponibilidade nos postos mais próximos. Pode consultar as actualizações através deste QR Code.`;
+  if(!alts.length) return `Neste momento, estamos sem disponibilidade de ${comb} confirmada neste posto. Ainda não temos confirmação de disponibilidade nos postos mais próximos. Pode consultar as actualizações através deste QR Code.`;
   const itens = alts.map(x=>`Posto ${x.p.nome}, a ${kmTxt(x.d)}`);
   const lista = itens.length===1 ? itens[0] : itens.slice(0,-1).join(', ')+' e '+itens[itens.length-1];
   const intro = alts.length===1 ? 'O posto Pumangol mais próximo com disponibilidade confirmada é o' : 'Os postos Pumangol mais próximos com disponibilidade confirmada são';
-  return `Neste momento, estamos sem ${comb} neste posto. ${intro} ${lista}. ${alts[0].e.inicial?'':`A última confirmação do Posto ${alts[0].p.nome} foi às ${hora(alts[0].e.renovada||alts[0].e.ultima)}. `}Posso indicar-lhe o caminho.`;
+  return `Neste momento, estamos sem disponibilidade de ${comb} confirmada neste posto. ${intro} ${lista}. Posso indicar-lhe o caminho.`;
 }
 function blocoAtendimento(p){
   const est = {GA:estado(p.id,'GA'), GO:estado(p.id,'GO')};
@@ -949,7 +967,7 @@ function vPostoPublico(id){
     return `<div class="fuelrow">
       <div class="fuelrow-h"><h3>${PROD[k].nome} <span class="muted small">(${k})</span></h3>${pill(e.estado,false,k)}</div>
       ${linhaUltima(e)?`<div class="meta">${linhaUltima(e)}</div>`:''}
-      ${r&&/^Runout activo/.test(e.motivo)?'':`<div class="meta">${esc(motivoPublico(e))}</div>`}
+      ${r&&/^Runout activo/.test(e.motivo)||!motivoPublico(e)?'':`<div class="meta">${esc(motivoPublico(e))}</div>`}
       ${r?`<div class="meta">Runout aberto desde <b>${quando(r.inicio)}</b>${r.previsao?` · Previsão de reposição: <b>${hora(r.previsao)}</b> (previsão, não confirmada)`:' · Sem previsão de reposição'}</div>`:''}
       ${!r&&f&&agora()-f.fim<1440*MIN?`<div class="meta">Último runout: ${quando(f.inicio)} a ${quando(f.fim)} · hora efectiva de reposição na origem: <b>${hora(f.fim)}</b></div>`:''}
       ${alt}
@@ -1023,6 +1041,18 @@ function vPosto(id){
 /* ============================================================
    ECRÃ 3 — ACOMPANHAMENTO REGIONAL
    ============================================================ */
+const R = {seg:'todos', busca:'', prov:''};
+const SEGS = [['todos','Todos'],['semGA','Sem gasolina'],['semGO','Sem gasóleo'],['semAmbos','Sem os dois produtos'],['naoManual','Não confirmaram manualmente']];
+function tipoAct(e){
+  if(e.inicial) return ['ini','Estado inicial'];
+  if(!e.conf) return ['ini','Sem confirmação'];
+  return e.renovada ? ['auto','Reconfirmação automática'] : ['manual','Manual'];
+}
+function filtrarRede(){
+  const q = NORM(R.busca); let n=0;
+  document.querySelectorAll('#quadro-geral tbody tr').forEach(tr=>{ const ok=(!q||tr.dataset.busca.includes(q)) && (!R.prov||tr.dataset.prov===R.prov); tr.hidden=!ok; if(ok&&tr.dataset.primeira) n++; });
+  const c=$('#qg-n'); if(c) c.textContent=n;
+}
 function vRegional(){
   const POSTOS = S.postos;   /* todos os perfis com conta vêem a rede toda */
   const linhas = [];
@@ -1035,11 +1065,19 @@ function vRegional(){
   const comGA = ps.filter(x=>x.GA==='disponivel').length, comGO = ps.filter(x=>x.GO==='disponivel').length;
   const semNada = ps.filter(x=>x.GA==='indisponivel' && x.GO==='indisponivel').length;
   const nuncaConf = ps.filter(x=>x.semConf).length;
+  const SEGF = {todos:()=>true, semGA:x=>x.GA==='indisponivel', semGO:x=>x.GO==='indisponivel', semAmbos:x=>x.GA==='indisponivel'&&x.GO==='indisponivel', naoManual:x=>x.semConf};
+  const conta = {todos:ps.length}; SEGS.forEach(([k])=>conta[k]=ps.filter(SEGF[k]).length);
+  const vis = ps.filter(SEGF[R.seg]||SEGF.todos);
+  const linhaQG = (x,k,i) => { const e=estado(x.p.id,k), [tc,tt]=tipoAct(e), t=e.renovada||e.ultima;
+    return `<tr data-busca="${esc(NORM(x.p.nome))}" data-prov="${esc(x.p.provincia||'')}" ${i===0?'data-primeira="1"':''}>
+      ${i===0?`<td rowspan="2"><a href="#posto-${x.p.id}">${esc(x.p.nome)}</a><div class="small muted">${esc(x.p.municipio)}</div></td>`:''}
+      <td class="qg-prod">${PROD[k].nome}</td><td>${pill(e.estado,true)}</td><td class="num" data-l="Data e hora">${t?dataHora(t):'—'}</td>
+      <td data-l="Responsável">${e.inicial?'Sistema':esc(e.conf&&e.conf.utilizador||'—')}</td><td data-l="Tipo"><span class="tipo-act ${tc}">${tt}</span></td></tr>`; };
   return `<section><span class="eyebrow">Supervisão</span><h2>Estado da Rede</h2>
     <div class="kpis"><div class="kpi"><b>${comGA}</b><span>Postos com gasolina disponível</span></div>
       <div class="kpi"><b>${comGO}</b><span>Postos com gasóleo disponível</span></div>
-      <div class="kpi"><b>${semNada}</b><span>Postos sem nenhum produto disponível</span></div>
-      <div class="kpi"><b>${nuncaConf}</b><span>Postos que não confirmaram manualmente</span></div></div>
+      <div class="kpi clic ${R.seg==='semAmbos'?'sel':''}" data-act="seg-er" data-seg="semAmbos" role="button" tabindex="0"><b>${semNada}</b><span>Postos sem nenhum produto disponível</span></div>
+      <div class="kpi clic ${R.seg==='naoManual'?'sel':''}" data-act="seg-er" data-seg="naoManual" role="button" tabindex="0"><b>${nuncaConf}</b><span>Postos que não confirmaram manualmente</span></div></div>
     <span class="small muted">Total de ${POSTOS.length} ${POSTOS.length===1?'posto':'postos'}. «Sem nenhum produto»: o posto indicou falta de gasolina e de gasóleo. «Não confirmaram manualmente»: o posto ainda não fez nenhuma confirmação no ecrã Posto; os dois combustíveis continuam no estado inicial do portal.</span>
     <span class="small muted">Por defeito, toda a rede começa com gasolina e gasóleo «Disponível». Cada estado é a última confirmação e mantém-se até à seguinte.</span>
   </section>
@@ -1053,8 +1091,15 @@ function vRegional(){
   </section>
   ${(()=>{ const ant = linhas.filter(x=>x.e.conf && !x.e.inicial && agora()-x.e.conf.hora > 24*60*MIN).sort((a,b)=>a.e.conf.hora-b.e.conf.hora);
     return ant.length?`<section><h3 class="eyebrow">Confirmações com mais de 24 horas</h3><span class="small muted">Continuam visíveis para o cliente. Pode valer a pena pedir ao posto que confirme de novo.</span><details><summary>${ant.length} por rever</summary><div class="list compact">${ant.map(cartao).join('')}</div></details></section>`:''; })()}
-  <section><h3 class="eyebrow">Quadro geral</h3>
-    <div class="tbl"><table><thead><tr><th>Posto</th><th>Gasolina</th><th>Gasóleo</th></tr></thead><tbody>${POSTOS.map(p=>`<tr><td><a href="#p-${p.id}">${esc(p.nome)}</a></td><td>${pill(estado(p.id,'GA').estado,true)}</td><td>${pill(estado(p.id,'GO').estado,true)}</td></tr>`).join('')}</tbody></table></div>
+  <section id="quadro-geral-sec"><h3 class="eyebrow">Quadro geral · <span id="qg-n">${vis.length}</span> postos</h3>
+    <div class="row" style="flex-wrap:wrap;gap:8px">
+      <select class="input" id="er-prov" aria-label="Filtrar por província" style="flex:1 1 180px"><option value="">Todas as províncias</option>${provincias().map(pv=>`<option value="${esc(pv)}" ${R.prov===pv?'selected':''}>${esc(provTxt(pv))}</option>`).join('')}</select>
+      <input class="input" id="er-q" type="search" placeholder="Filtrar por nome do posto" aria-label="Filtrar por nome do posto" value="${esc(R.busca)}" style="flex:2 1 220px">
+    </div>
+    <div class="seg-er" role="group" aria-label="Segmentar postos">${SEGS.map(([k,t])=>`<button type="button" class="btn sm ${R.seg===k?'primary':''}" data-act="seg-er" data-seg="${k}" aria-pressed="${R.seg===k}">${t} · ${conta[k]}</button>`).join('')}</div>
+    ${vis.length?`<div class="tbl"><table id="quadro-geral"><thead><tr><th>Posto</th><th>Produto</th><th>Estado</th><th>Data e hora</th><th>Responsável</th><th>Tipo de actualização</th></tr></thead>
+      <tbody>${vis.map(x=>['GA','GO'].map((k,i)=>linhaQG(x,k,i)).join('')).join('')}</tbody></table></div>`:'<p class="empty">Nenhum posto neste segmento.</p>'}
+    <span class="small muted">Tipo de actualização: <b>Manual</b> = confirmação de um posto, gestor ou admin; <b>Reconfirmação automática</b> = renovada pelo portal a cada 3 horas (o responsável é o da última confirmação manual); <b>Estado inicial</b> = ainda sem confirmação.</span>
   </section>`;
 }
 /* ---------------- histórico: as 5 últimas confirmações por posto e combustível ---------------- */
@@ -1068,6 +1113,7 @@ async function carregarHistorico(){
 }
 function aoMudarHistorico(){ if(location.hash==='#historico' && H.posto){ H.chave=''; carregarHistorico(); } }
 const dataHora = t => `${fD.format(t)} ${hora(t)}`;
+function aplicarFiltros(){ if($('#ct-q')) filtrarContas(); if($('#er-q')) filtrarRede(); }
 function vHistorico(){
   const fixo = PERFIL.nivel==='posto' ? S.postos.find(p=>String(p.id)===String(PERFIL.posto)) : null;
   if(fixo) H.posto = String(fixo.id);
@@ -1144,13 +1190,64 @@ function lerPostosCSV(txt){
   if(!out.length) throw new Error('Nenhum posto válido.'); return out;
 }
 const PIL = {imp:'', prev:null, msg:'', postosTxt:''};
-const G = {contas:null, erro:'', repor:null, perfil:null, aud:null, codigo:null, imp:null};
+const G = {contas:null, erro:'', repor:null, perfil:null, aud:null, codigo:null, imp:null, editar:null, busca:'', novoPosto:false};
+function cartaoConta(c){
+  const proprio = c.utilizador===PERFIL.utilizador, busca = [c.utilizador, c.nome, PERFIL_TXT[c.perfil], c.posto_id?nomePosto(c.posto_id):''].join(' ');
+  return `<article class="card conta" data-busca="${esc(NORM(busca))}"><div class="card-h"><div><h3>${esc(c.utilizador)}</h3>
+    <div class="meta">${esc(c.nome)} · ${c.perfil==='posto'?'Posto '+esc(nomePosto(c.posto_id)):PERFIL_TXT[c.perfil]}${c.activo?'':' · <b>desactivada</b>'}${c.pendente?` · <b>à espera do primeiro acesso</b>${c.expira&&c.expira<agora()?' (código expirado)':''}`:''}</div></div></div>
+    ${G.editar===c.utilizador?`<form class="list" data-form="editarconta" data-u="${esc(c.utilizador)}">
+      <label class="small">Email (utilizador)<input class="input" name="utilizador" type="email" value="${esc(c.utilizador)}" required></label>
+      <label class="small">Nome a mostrar<input class="input" name="nome" value="${esc(c.nome)}" required></label>
+      <label class="small">Perfil<select class="input" name="perfil" ${proprio?'disabled':''}>${['posto','gestor','visualizador','admin'].map(tp=>`<option value="${tp}" ${c.perfil===tp?'selected':''}>${PERFIL_TXT[tp]}</option>`).join('')}</select></label>
+      <label class="small">Posto (só para perfil Posto)<select class="input" name="posto"><option value="">—</option>${S.postos.map(p=>`<option value="${p.id}" ${String(c.posto_id)===String(p.id)?'selected':''}>${esc(p.nome)}</option>`).join('')}</select></label>
+      <span class="small muted">A senha não é alterada. Se mudar o perfil ou o posto, a pessoa tem de entrar de novo.</span>
+      <div class="row"><button class="btn primary sm" type="submit">Guardar alterações</button><button class="btn sm" type="button" data-act="editarcancelar">Cancelar</button></div></form>`:''}
+    ${G.codigo&&G.codigo.origem==='repor'&&G.codigo.utilizador===c.utilizador?caixaCodigo():''}
+    <div class="acts"><button class="btn sm" type="button" data-act="editarconta" data-u="${esc(c.utilizador)}">Editar</button>
+      <button class="btn sm" type="button" data-act="novocodigo" data-u="${esc(c.utilizador)}">${c.pendente?'Novo código de acesso':'Repor acesso (novo código)'}</button>
+      ${proprio?'':`<button class="btn sm" type="button" data-act="estadoconta" data-u="${esc(c.utilizador)}" data-v="${c.activo?0:1}">${c.activo?'Desactivar':'Reactivar'}</button>
+      <button class="btn sm perigo" type="button" data-act="eliminarconta" data-u="${esc(c.utilizador)}">Eliminar</button>`}</div></article>`;
+}
+/* pesquisa nas contas sem redesenhar a página (o cursor fica na caixa) */
+function filtrarContas(){
+  const q = NORM(G.busca); let vis=0;
+  document.querySelectorAll('.grupo-contas').forEach(g=>{ let n=0;
+    g.querySelectorAll('article.conta').forEach(a=>{ const ok=!q||a.dataset.busca.includes(q); a.hidden=!ok; if(ok) n++; });
+    g.hidden = !n; g.querySelector('.conta-n').textContent = n; if(q && n) g.open = true; vis+=n; });
+  const nada=$('#ct-nada'); if(nada) nada.hidden = vis>0;
+}
+function blocoNovoPosto(){
+  const prox = Math.max(0, ...S.postos.map(p=>+p.id).filter(Number.isFinite)) + 1;
+  const muns = [...new Set(S.postos.map(p=>p.municipio).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt'));
+  return `<section><details id="np-det" ${G.novoPosto?'open':''}><summary><b>Criar novo posto</b></summary>
+    <form class="list" data-form="novoposto" data-keep autocomplete="off">
+      <span class="small muted">Todos os campos com * são obrigatórios. O posto fica logo na consulta, no mapa, no Estado da Rede e na lista para criar a sua conta, com gasolina e gasóleo no estado inicial.</span>
+      <label class="small" for="np-id">Código do posto *</label><input class="input" id="np-id" name="id" value="${prox}" inputmode="numeric" required>
+      <label class="small" for="np-nome">Nome *</label><input class="input" id="np-nome" name="nome" placeholder="por exemplo, KILAMBA NORTE" required>
+      <label class="small" for="np-prov">Província *</label><input class="input" id="np-prov" name="provincia" list="np-provs" required>
+      <datalist id="np-provs">${provincias().map(pv=>`<option value="${esc(pv)}">`).join('')}</datalist>
+      <label class="small" for="np-mun">Município *</label><input class="input" id="np-mun" name="municipio" list="np-muns" required>
+      <datalist id="np-muns">${muns.map(m=>`<option value="${esc(m)}">`).join('')}</datalist>
+      <label class="small" for="np-mor">Morada</label><input class="input" id="np-mor" name="morada">
+      <label class="small" for="np-lat">Latitude *</label><input class="input" id="np-lat" name="lat" inputmode="decimal" placeholder="-8.9018" required>
+      <label class="small" for="np-lng">Longitude *</label><input class="input" id="np-lng" name="lng" inputmode="decimal" placeholder="13.2030" required>
+      <span class="small muted">No Google Maps, carregue no local do posto: as coordenadas aparecem como «-8.9018, 13.2030». Pode colar as duas na Latitude.</span>
+      <label class="small" for="np-via">Código VIA (opcional)</label><input class="input" id="np-via" name="codigoVia">
+      <button class="btn primary" type="submit">Criar posto</button>
+    </form></details></section>`;
+}
+function caixaCodigo(){
+  return `<div class="codigo-box" role="status" id="codigo-box"><span>Código de primeiro acesso de <b>${esc(G.codigo.utilizador)}</b>:</span><code>${esc(G.codigo.codigo)}</code>
+    <span class="small">Válido até ${esc(fD.format(G.codigo.expira))}. Entregue-o só a esta pessoa (pessoalmente ou por canal seguro). Não volta a ser mostrado.</span>
+    <div class="row"><button class="btn sm" type="button" data-act="copiarcodigo">Copiar código</button><button class="btn sm" type="button" data-act="fecharcodigo">Já entreguei: fechar</button></div></div>`;
+}
+const PERFIL_TXT = {admin:'Admin', gestor:'Gestor', visualizador:'Visualizador', posto:'Posto'};
 const AUD_TXT = {entrada:'Entrada no portal', entrada_falhada:'Entrada falhada', entrada_bloqueada:'Entrada bloqueada (demasiadas tentativas)', saida:'Saída',
   conta_criada:'Conta criada', senha_reposta:'Senha reposta pelo admin', conta_desactivada:'Conta desactivada', conta_reactivada:'Conta reactivada',
   perfil_alterado:'Perfil alterado', senha_propria_alterada:'Mudou a própria senha', senha_propria_falhada:'Senha actual errada ao mudar a senha',
   rede_confirmada:'Rede toda confirmada', dados_alterados:'Dados alterados', dados_apagados:'Dados apagados',
   admin_criado_consola:'Admin criado na consola do servidor', senha_reposta_consola:'Senha reposta na consola do servidor',
-  codigo_gerado:'Novo código de acesso gerado', contas_importadas:'Contas importadas', primeiro_acesso:'Primeiro acesso (senha gravada)', primeiro_acesso_falhado:'Primeiro acesso falhado'};
+  codigo_gerado:'Novo código de acesso gerado', conta_editada:'Conta editada', conta_eliminada:'Conta eliminada', posto_criado:'Posto criado', contas_importadas:'Contas importadas', primeiro_acesso:'Primeiro acesso (senha gravada)', primeiro_acesso_falhado:'Primeiro acesso falhado'};
 async function carregarAuditoria(){ try{ G.aud = await api('GET','/api/auditoria?limite=200'); }catch(e){ G.aud = []; toast(e.message); } route(); }
 function detalheAud(d){ if(!d) return '';
   try{ const o=JSON.parse(d);
@@ -1195,10 +1292,9 @@ function vPiloto(){
       <span class="small muted">Não se define senha: o portal gera um <b>código de primeiro acesso</b> (válido 30 dias), que entrega à pessoa em privado. No primeiro acesso, ela grava a sua própria senha.</span>
       <button class="btn primary" type="submit">Criar conta e gerar código</button>
     </form>
-    ${G.codigo?`<div class="codigo-box" role="status"><span>Código de primeiro acesso de <b>${esc(G.codigo.utilizador)}</b>:</span><code>${esc(G.codigo.codigo)}</code>
-      <span class="small">Válido até ${esc(fD.format(G.codigo.expira))}. Entregue-o só a esta pessoa (pessoalmente ou por canal seguro). Não volta a ser mostrado.</span>
-      <div class="row"><button class="btn sm" type="button" data-act="copiarcodigo">Copiar código</button><button class="btn sm" type="button" data-act="fecharcodigo">Já entreguei: fechar</button></div></div>`:''}
+    ${G.codigo&&G.codigo.origem==='criar'?caixaCodigo():''}
   </section>
+  ${blocoNovoPosto()}
   <section><details ${G.imp?'open':''}><summary>Importar contas da folha «Perfis de Acesso»</summary>
     <div class="list"><span class="small muted">No Excel, seleccione as colunas <b>Nome</b>, <b>email</b> e <b>Tipo</b> (com o cabeçalho), copie e cole aqui. Tipos: Admin, Gestor, Visualizador ou Posto (o posto é reconhecido pelo nome). Só são criadas as contas que ainda não existem; as existentes não são alteradas.</span>
       <textarea class="input" id="imp-txt" rows="6" aria-label="Linhas da folha Perfis de Acesso"></textarea>
@@ -1209,14 +1305,10 @@ function vPiloto(){
     </div></details></section>
   <section><h3 class="eyebrow">Contas existentes${contas.length?` · ${contas.filter(c=>c.activo).length} activas`:''}</h3>
     ${G.erro?`<div class="warn">${esc(G.erro)}</div>`:''}
-    ${G.contas==='a carregar'?'<p class="empty">A carregar…</p>':contas.length?`<div class="list compact">${contas.map(c=>`<article class="card"><div class="card-h"><div><h3>${esc(c.utilizador)}</h3>
-        <div class="meta">${esc(c.nome)} · ${c.perfil==='admin'?'Admin':c.perfil==='gestor'?'Gestor':c.perfil==='visualizador'?'Visualizador':'Posto '+esc(nomePosto(c.posto_id))}${c.activo?'':' · <b>desactivada</b>'}${c.pendente?` · <b>à espera do primeiro acesso</b>${c.expira&&c.expira<agora()?' (código expirado)':''}`:''}</div></div></div>
-        ${G.perfil===c.utilizador?`<form class="list" data-form="alterarperfil" data-u="${esc(c.utilizador)}"><select class="input" name="perfil" aria-label="Novo perfil"><option value="posto" ${c.perfil==='posto'?'selected':''}>Posto</option><option value="gestor" ${c.perfil==='gestor'?'selected':''}>Gestor</option><option value="visualizador" ${c.perfil==='visualizador'?'selected':''}>Visualizador</option><option value="admin" ${c.perfil==='admin'?'selected':''}>Admin</option></select>
-          <select class="input" name="posto" aria-label="Posto (só para perfil Posto)"><option value="">Posto (só para perfil Posto)</option>${S.postos.map(p=>`<option value="${p.id}" ${String(c.posto_id)===String(p.id)?'selected':''}>${esc(p.nome)}</option>`).join('')}</select>
-          <div class="row"><button class="btn primary sm" type="submit">Guardar perfil</button><button class="btn sm" type="button" data-act="perfilcancelar">Cancelar</button></div></form>`:''}
-        <div class="acts"><button class="btn sm" type="button" data-act="novocodigo" data-u="${esc(c.utilizador)}">${c.pendente?'Novo código de acesso':'Repor acesso (novo código)'}</button>
-          ${c.utilizador===PERFIL.utilizador?'':`<button class="btn sm" type="button" data-act="alterarperfil" data-u="${esc(c.utilizador)}">Alterar perfil</button>`}
-          ${c.utilizador===PERFIL.utilizador?'':`<button class="btn sm" type="button" data-act="estadoconta" data-u="${esc(c.utilizador)}" data-v="${c.activo?0:1}">${c.activo?'Desactivar':'Reactivar'}</button>`}</div></article>`).join('')}</div>`:'<p class="empty">Ainda não há contas.</p>'}
+    ${contas.length?`<input class="input" id="ct-q" type="search" placeholder="Pesquisar por email, nome ou posto" aria-label="Pesquisar contas" value="${esc(G.busca)}">`:''}
+    ${G.contas==='a carregar'?'<p class="empty">A carregar…</p>':contas.length?['admin','gestor','visualizador','posto'].map(tp=>{ const gr=contas.filter(c=>c.perfil===tp); if(!gr.length) return '';
+      return `<details class="grupo-contas" data-grupo="${tp}" open><summary><b>${PERFIL_TXT[tp]}</b> · <span class="conta-n">${gr.length}</span></summary><div class="list compact">${gr.map(cartaoConta).join('')}</div></details>`; }).join('')
+      +'<p class="empty" id="ct-nada" hidden>Nenhuma conta corresponde à pesquisa.</p>':'<p class="empty">Ainda não há contas.</p>'}
     ${semConta.length&&contas.length?`<details><summary>${semConta.length} postos ainda sem conta</summary><p class="small">${semConta.map(p=>esc(p.nome)).join(' · ')}</p></details>`:''}
   </section>
   ${blocoMinhaSenha()}
@@ -1256,11 +1348,15 @@ function route(){
   else { html=vConsulta(); tab='consulta'; }
   if(!podeVer(tab)){ if(PERFIL.lido && location.hash!=='#consulta') history.replaceState(null,'','#consulta'); html=vConsulta(); tab='consulta'; }
   const ae = document.activeElement, aeId = ae && ae.id, val = ae && 'value' in ae ? ae.value : null;
+  /* formulários marcados com data-keep: o que já foi escrito sobrevive às actualizações em tempo real */
+  const guardados = [...document.querySelectorAll('form[data-keep] [id]')].filter(el=>'value' in el).map(el=>[el.id, el.value]);
   const app = $('#app'); app.innerHTML = html;
+  guardados.forEach(([id,v])=>{ const el=document.getElementById(id); if(el && 'value' in el) el.value=v; });
   if(aeId){ const el=document.getElementById(aeId); if(el){ el.focus(); if(val!=null && el.tagName!=='SELECT' && el.value!==val) el.value=val; } }
   document.querySelectorAll('nav.tabs a').forEach(a=>{ if(a.dataset.tab===tab) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
   if($('#mapa-slot')) actualizarMapa();
   if(window.QRCode) document.querySelectorAll('[data-qr]').forEach(el=>{ try{ new QRCode(el,{text:el.dataset.qr,width:168,height:168,correctLevel:QRCode.CorrectLevel.M}); }catch(e){} });
+  aplicarFiltros();
 }
 let ultHash = location.hash;
 window.addEventListener('hashchange', ()=>{ Q.falta=null; Q.alargar=false; C.aviso=null; route(); if(location.hash!==ultHash) window.scrollTo(0,0); ultHash=location.hash; });
@@ -1311,7 +1407,14 @@ document.addEventListener('click', async ev=>{
   }
   else if(a==='novocodigo'){
     if(!confirm(`Gerar um novo código de acesso para ${b.dataset.u}? A senha actual desta conta deixa de funcionar até a pessoa gravar uma nova.`)) return;
-    try{ G.codigo = await api('POST','/api/contas/'+encodeURIComponent(b.dataset.u)+'/codigo',{}); carregarContas(); scrollTo({top:0,behavior:'smooth'}); }catch(e){ toast(e.message); } }
+    try{ G.codigo = {...await api('POST','/api/contas/'+encodeURIComponent(b.dataset.u)+'/codigo',{}), origem:'repor'}; G.editar=null; await carregarContas();
+      const box=$('#codigo-box'); box&&box.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){ toast(e.message); } }
+  else if(a==='editarconta'){ G.editar=b.dataset.u; route(); }
+  else if(a==='editarcancelar'){ G.editar=null; route(); }
+  else if(a==='eliminarconta'){
+    if(!confirm(`Eliminar a conta ${b.dataset.u}? Esta acção não se pode desfazer: a pessoa deixa de poder entrar no portal.`)) return;
+    try{ await api('DELETE','/api/contas/'+encodeURIComponent(b.dataset.u)); toast('Conta eliminada.'); if(G.codigo&&G.codigo.utilizador===b.dataset.u) G.codigo=null; carregarContas(); }catch(e){ toast(e.message); } }
+  else if(a==='seg-er'){ R.seg = b.dataset.seg; route(); }
   else if(a==='copiarcodigo'){ try{ await navigator.clipboard.writeText(G.codigo.codigo); toast('Código copiado.'); }catch(_){ toast('Seleccione e copie o código.'); } }
   else if(a==='fecharcodigo'){ G.codigo=null; route(); }
   else if(a==='importarcontas'){ const t=$('#imp-txt').value; if(!t.trim()){ toast('Cole primeiro as linhas da folha.'); return; }
@@ -1337,6 +1440,12 @@ document.addEventListener('click', async ev=>{
       toast(`${ps.length} postos carregados.`); route(); }catch(e){ toast(e.message); } }
   else if(a==='postosdemo'){ if(DB){ for(const p of dbPostos) await DB.collection(COLS.postos).doc(String(p.id)).delete(); } else { S.postos=POSTOS_DEMO.slice(); guardarLocal(); } toast('Lista de postos do portal reposta.'); route(); }
 });
+document.addEventListener('input', ev=>{
+  if(ev.target.id==='ct-q'){ G.busca=ev.target.value; filtrarContas(); }
+  if(ev.target.id==='np-lat'){ const m=ev.target.value.match(/^\s*(-?\d+(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d+(?:[.,]\d+)?)\s*$/); if(m && ev.target.value.includes(',') && /\d[.]\d/.test(ev.target.value)){ ev.target.value=m[1]; const g=$('#np-lng'); if(g) g.value=m[2]; } }
+  if(ev.target.id==='er-q'){ R.busca=ev.target.value; filtrarRede(); }
+});
+document.addEventListener('toggle', ev=>{ if(ev.target && ev.target.id==='np-det') G.novoPosto = ev.target.open; }, true);
 document.addEventListener('toggle', ev=>{ if(ev.target && ev.target.id==='aud-det' && ev.target.open && !G.aud) carregarAuditoria(); }, true);
 document.addEventListener('change', async ev=>{
   const t=ev.target;
@@ -1352,6 +1461,7 @@ document.addEventListener('change', async ev=>{
       if(!r.value) return; r.disabled = !ok.includes(r.value);
       if(r.disabled && r.checked){ r.checked=false; const sa=t.form.querySelector(`input[name="${k}"][value=""]`); if(sa) sa.checked=true; } })); }
   if(t.id==='h-posto'){ H.posto=t.value; carregarHistorico(); }
+  if(t.id==='er-prov'){ R.prov=t.value; filtrarRede(); }
   if(t.id==='prov'){ C.selProv=t.value||null; C.selMun=null; route(); }
   if(t.id==='munsel'){ C.selMun=t.value||null; }
   else if(t.id==='sel-posto'){ location.hash='#posto-'+t.value; ls.set('pmg-posto',+t.value); }
@@ -1368,7 +1478,7 @@ document.addEventListener('submit', async ev=>{
     const d={perfil:f.perfil.value, posto:f.posto.value, utilizador:f.utilizador.value.trim(), nome:f.nome.value.trim()};
     if(d.perfil==='posto' && !d.posto){ toast('Escolha o posto desta conta.'); return; }
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.utilizador)){ toast('Indique o email da pessoa ou do posto.'); return; }
-    try{ G.codigo = await api('POST','/api/contas',d); carregarContas(); }catch(e){ toast(e.message); }
+    try{ G.codigo = {...await api('POST','/api/contas',d), origem:'criar'}; carregarContas(); }catch(e){ toast(e.message); }
   }
   else if(k==='confirmarrede'){
     const GA=f.GA.value, GO=f.GO.value, mom=f.momento.value;
@@ -1380,6 +1490,20 @@ document.addEventListener('submit', async ev=>{
     const btn=f.querySelector('button[type=submit]'); btn.disabled=true;
     try{ const r = await api('POST','/api/confirmar-rede',{momento:mom, itens}); toast(`${txt}: aplicado a ${r.postos} postos.`); }
     catch(e){ toast(e.message); } btn.disabled=false;
+  }
+  else if(k==='novoposto'){
+    const num = v => Number(String(v).trim().replace(',', '.'));
+    const d={id:f.id.value.trim(), nome:f.nome.value.trim(), provincia:f.provincia.value.trim(), municipio:f.municipio.value.trim(), morada:f.morada.value.trim(), lat:num(f.lat.value), lng:num(f.lng.value), codigoVia:f.codigoVia.value.trim()};
+    if(!d.id||!d.nome||!d.provincia||!d.municipio){ toast('Preencha o código, o nome, a província e o município.'); return; }
+    if(!Number.isFinite(d.lat)||!Number.isFinite(d.lng)||d.lat<-19||d.lat>-4||d.lng<11||d.lng>25){ toast('Indique coordenadas válidas em Angola (latitude entre -19 e -4; longitude entre 11 e 25).'); return; }
+    const btn=f.querySelector('button[type=submit]'); btn.disabled=true;
+    try{ const r = await api('POST','/api/postos',d); G.novoPosto=false; f.removeAttribute('data-keep'); toast(`Posto ${r.posto.nome} criado (código ${r.posto.id}).`); route(); }
+    catch(e){ toast(e.message); btn.disabled=false; }
+  }
+  else if(k==='editarconta'){
+    const d={utilizador:f.utilizador.value.trim(), nome:f.nome.value.trim(), perfil:f.perfil.value, posto:f.posto.value};
+    if(d.perfil==='posto' && !d.posto){ toast('Escolha o posto desta conta.'); return; }
+    try{ await api('POST','/api/contas/'+encodeURIComponent(f.dataset.u)+'/editar',d); G.editar=null; toast('Conta actualizada.'); carregarContas(); }catch(e){ toast(e.message); }
   }
   else if(k==='alterarperfil'){
     const d={perfil:f.perfil.value, posto:f.posto.value};

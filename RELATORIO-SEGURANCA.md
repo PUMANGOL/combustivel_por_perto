@@ -1,6 +1,6 @@
-# Combustível por Perto 6.0 — Relatório de auditoria e cibersegurança
+# Combustível por Perto 6.3 — Relatório de auditoria e cibersegurança
 
-**Data:** 20/11/2026 · **Auditoria inicial:** versão 5.6, corrigida para 5.7 · **Reauditorias:** versão 5.13 e versão **6.0** (a enviar à equipa de IT)
+**Data:** 20/11/2026 · **Auditoria inicial:** versão 5.6, corrigida para 5.7 · **Reauditorias:** versões 5.13, 6.0, 6.1, 6.2 e **6.3** (actualização a enviar à equipa de IT)
 **Âmbito:** servidor Node.js (`server.js`, `armazem.js`, `postos.js`), página web (`public/index.html`), scripts de administração, dependências e configuração.
 
 ## 1. Resumo
@@ -8,12 +8,14 @@
 | Resultado | |
 |---|---|
 | Dependências (`npm audit`) | **0 vulnerabilidades** (express 5.3, jsonwebtoken 9.0, bcryptjs 2.4, cookie-parser 1.4, dotenv 16) |
-| Teste de segurança automático | **115 de 115** verificações passaram (6.0) |
-| Teste de integridade das confirmações | **62 de 62** verificações passaram |
+| Teste de segurança automático | **137 de 137** verificações passaram (6.2) |
+| Teste de integridade das confirmações | **67 de 67** verificações passaram (6.2) |
 | Teste no navegador (XSS e CSP) | nenhum código injectado executou; nenhuma violação de CSP; mapa e QR Code funcionam com a CSP activa |
 | Constatações corrigidas na auditoria inicial | **17** (nenhuma crítica; 6 de risco médio, 11 de risco baixo) |
 | Reauditoria da 5.13 | sem constatações novas (ver secção 3-A) |
 | Reauditoria da 6.0 (contas por email, primeiro acesso, visualizador, importação) | sem constatações novas (ver secção 3-B) |
+| Reauditoria da 6.1 (filtros do Estado da Rede, editar, eliminar e pesquisar contas) | sem constatações novas (ver secção 3-C) |
+| Reauditoria da 6.2 (criar posto, mensagens ao cliente) | 1 melhoria de integridade aplicada (ver secção 3-D) |
 | Vulnerabilidades abertas conhecidas | **nenhuma** |
 
 ## 2. Método
@@ -85,6 +87,34 @@ Resultados: **115 de 115** no teste de segurança, **62 de 62** no teste de inte
 - entregar cada código só à pessoa respectiva (pessoalmente ou por canal interno seguro) e apagar o ficheiro dos códigos depois;
 - o ficheiro `perfis-acesso.csv` contém nomes e emails de colaboradores: tratá-lo como dados pessoais e não o publicar;
 - numa fase seguinte, considerar o envio automático dos códigos por email institucional e a autenticação de dois factores para administradores.
+
+## 3-C. Reauditoria da versão 6.1 — Estado da Rede e gestão de contas
+
+| Funcionalidade nova | Controlo verificado |
+|---|---|
+| Filtro e segmentos do Estado da Rede | Só no navegador, sobre dados que o perfil já recebia; o cliente não tem acesso a este ecrã |
+| Quadro geral com data, hora, responsável e tipo | O nome do responsável só chega a quem já o podia ver (gestor, visualizador e admin; o posto, só no seu posto) |
+| Editar conta (email, nome, perfil, posto) | Só o admin; email validado e único; nome sem `<` `>`; o admin não muda o seu próprio perfil; nunca fica sem admin activo; a senha e o id mantêm-se; mudar o perfil ou o posto termina as sessões dessa conta |
+| Eliminar conta | Só o admin; nunca a própria conta nem o último admin activo; a sessão da conta eliminada termina de imediato; fica no registo de auditoria |
+| Pesquisa e agrupamento de contas | Só no navegador, sobre a lista que o admin já recebia |
+| Auditoria | Novos eventos: conta editada (com os valores antes e depois) e conta eliminada |
+
+Resultados: **130 de 130** no teste de segurança, **62 de 62** no teste de integridade, **0** vulnerabilidades nas dependências. Actualização a partir da 6.0 testada sobre uma base com as 113 contas: **contas idênticas antes e depois**.
+
+## 3-D. Reauditoria da versão 6.2 — criar posto
+
+| Funcionalidade | Controlo verificado |
+|---|---|
+| Criar posto novo | Só o admin; código único (letras, números, `-` ou `_`); nome, província e município obrigatórios e sem `<` `>`; coordenadas obrigatórias e dentro de Angola; registado na auditoria |
+| Primeira gravação na lista de postos | Se a rede ainda usava a lista incluída no portal, ela é copiada para a base **na mesma transacção** em que o posto novo é gravado, para a rede nunca ficar reduzida a um posto |
+| **Melhoria de integridade** | A arrumação das confirmações depois de mudar a lista de postos passou a ser feita 5 segundos depois da última mudança. Assim, uma substituição da lista em várias gravações seguidas (Gestão › lista de postos) já não apaga a meio as confirmações de postos que continuam na lista |
+| Mensagens ao cliente | O cliente deixa de ver qualquer indicação de renovação ou reconfirmação automática; vê só a hora da última confirmação do posto |
+
+Resultados: **137 de 137** no teste de segurança, **67 de 67** no teste de integridade (com 5 verificações novas sobre a criação de postos: as confirmações dos outros postos ficam exactamente iguais), **0** vulnerabilidades nas dependências.
+
+## 3-E. Versão 6.3
+
+Alterações só na página: o cliente deixa de ver qualquer data ou hora de confirmação (vê apenas o estado de cada combustível), e o Estado da Rede passa a filtrar por província e por nome do posto. Sem alterações no servidor nem nos dados. Testes repetidos: **137 de 137** (segurança) e **67 de 67** (integridade).
 
 ## 4. Controlos verificados
 
